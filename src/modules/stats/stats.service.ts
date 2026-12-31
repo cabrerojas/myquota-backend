@@ -2,6 +2,8 @@
 // Stats service — L1 memory cache + Supabase SQL queries.
 // USE_SUPABASE is always true in production — Firestore code has been removed.
 
+import { formatInTimeZone } from 'date-fns-tz';
+
 import {
   CacheService,
   CacheTTL,
@@ -10,11 +12,15 @@ import {
 import { TransactionRepositorySupabase } from '@/modules/transaction/transaction.repository.supabase';
 import { BillingPeriodRepositorySupabase } from '@/modules/billingPeriod/billingPeriod.repository.supabase';
 import {
+  executeActiveBillingCycleSpendingQuery,
   executeDebtSummaryQuery,
   executeMonthlyStatsQuery,
   executeMonthlyQuotaSumQuery,
 } from '@/shared/lib/sql-queries';
+import { ActiveBillingCycleSpending } from './stats.model';
 import { WhatIfProduct } from './stats.schemas';
+
+const MILLISECONDS_PER_DAY = 86_400_000;
 
 interface DebtSummary {
   totalCLP: number;
@@ -44,6 +50,22 @@ export class StatsService {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     _billingPeriodRepository: BillingPeriodRepositorySupabase,
   ) {}
+
+  async getActiveBillingCycleSpending(
+    userId: string,
+    creditCardId: string,
+  ): Promise<ActiveBillingCycleSpending | null> {
+    const today = formatInTimeZone(new Date(), 'America/Santiago', 'yyyy-MM-dd');
+    const result = await executeActiveBillingCycleSpendingQuery(userId, creditCardId, today);
+
+    if (!result) return null;
+    if (!result.period) return { period: null };
+
+    const { id, start_date: startDate, end_date: endDate } = result.period;
+    // ISO date-only strings parse as UTC midnights, so DST cannot skew the day count.
+    const daysToClose = (Date.parse(endDate) - Date.parse(today)) / MILLISECONDS_PER_DAY;
+    return { period: { id, startDate, endDate, daysToClose, spentCLP: result.spentCLP, spentUSD: result.spentUSD } };
+  }
 
   /**
    * Obtiene la sumatoria de cuotas organizadas por períodos de facturación.

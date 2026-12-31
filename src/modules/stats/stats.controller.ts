@@ -54,6 +54,32 @@ export class StatsController {
     }
   };
 
+  getActiveBillingCycleSpending = async (
+    req: Request,
+    res: Response,
+  ): Promise<void> => {
+    try {
+      const userId = req.user?.userId;
+      const { creditCardId } = req.params;
+
+      if (!userId || !creditCardId) {
+        res.status(400).json({ message: "Falta userId o creditCardId." });
+        return;
+      }
+
+      const spending = await this.service.getActiveBillingCycleSpending(userId, creditCardId);
+      if (!spending) {
+        res.status(404).json({ message: "CreditCard no encontrada" });
+        return;
+      }
+
+      res.status(200).json(spending);
+    } catch (error) {
+      console.error("Error obteniendo gastos del período de facturación activo:", error);
+      res.status(500).json({ message: "Error obteniendo gastos del período de facturación activo." });
+    }
+  };
+
   // Obtener sumatoria de cuotas por período de facturación
   getMonthlyQuotaSum = async (req: Request, res: Response): Promise<void> => {
     const { creditCardId } = req.params;
