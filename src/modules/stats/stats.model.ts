@@ -4,3 +4,14 @@ export interface ExpenseStats {
   currency: string; // CLP o USD
   categoryBreakdown: { [category: string]: number }; // Gastos por categoría
 }
+
+export interface ActiveBillingCycleSpending {
+  period: {
+    id: string;
+    startDate: string;
+    endDate: string;
+    daysToClose: number;
+    spentCLP: number;
+    spentUSD: number;
+  } | null;
+}

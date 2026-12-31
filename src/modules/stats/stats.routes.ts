@@ -66,6 +66,13 @@ const createStatsRouter = (): Router => {
     },
   );
 
+  router.get(
+    "/creditCards/:creditCardId/stats/active-billing-cycle-spending",
+    (req: Request, res: Response) => {
+      return res.locals.statsController.getActiveBillingCycleSpending(req, res);
+    },
+  );
+
   // POST /stats/what-if (global per-user endpoint)
   router.post(
     "/stats/what-if",

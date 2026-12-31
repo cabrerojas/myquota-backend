@@ -35,6 +35,7 @@ This document tracks the production cutover process. The 30-day observation wind
 - [ ] `GET /stats/debt-summary` returns valid JSON with `totalCLP` and `totalUSD`
 - [ ] `GET /creditCards/:id/stats/monthly` returns valid JSON with `month` and `totalCLP`
 - [ ] `GET /creditCards/:id/stats/monthly-quota-sum` returns valid JSON array
+- [ ] `GET /creditCards/:id/stats/active-billing-cycle-spending` returns `{ "period": null }` or the active Santiago cycle dates, days to close, and signed CLP/USD totals for the authenticated card owner
 - [ ] `GET /transactions?limit=10` returns paginated results
 - [ ] `GET /categories` returns category list
 - [ ] Check `pm2 logs` for no new ERROR entries

@@ -145,6 +145,88 @@ export async function executeDebtSummaryQuery(
   return result;
 }
 
+const ACTIVE_CYCLE_PAGE_SIZE = 500;
+
+type ActiveBillingCycleSpendingRow =
+  | { period: null }
+  | {
+      period: Pick<RawBillingPeriodRow, 'id' | 'start_date' | 'end_date'>;
+      spentCLP: number;
+      spentUSD: number;
+    };
+
+/** Returns null for a missing or unowned card, distinct from a card with no active period. */
+export async function executeActiveBillingCycleSpendingQuery(
+  userId: string,
+  creditCardId: string,
+  today: string,
+): Promise<ActiveBillingCycleSpendingRow | null> {
+  const supabase = getSupabaseAdmin();
+  const { data: card, error: cardError } = await supabase
+    .from('credit_cards')
+    .select('id')
+    .eq('id', creditCardId)
+    .eq('user_id', userId)
+    .is('deleted_at', null)
+    .maybeSingle();
+
+  // A malformed UUID cannot identify a card.
+  if (cardError?.code === '22P02') return null;
+  if (cardError) {
+    throw new Error(`[sql-queries] active cycle card lookup failed: ${cardError.message}`);
+  }
+  if (!card) return null;
+
+  const { data: periods, error: periodError } = await supabase
+    .from('billing_periods')
+    .select('id, start_date, end_date')
+    .eq('credit_card_id', card.id)
+    .is('deleted_at', null)
+    .lte('start_date', today)
+    .gte('end_date', today)
+    .order('start_date', { ascending: false })
+    .order('id', { ascending: true })
+    .limit(1);
+
+  if (periodError) {
+    throw new Error(`[sql-queries] active billing period lookup failed: ${periodError.message}`);
+  }
+  const period = periods?.[0];
+  if (!period) return { period: null };
+
+  let lastId: string | undefined;
+  let clpMinorUnits = 0;
+  let usdMinorUnits = 0;
+  for (;;) {
+    let query = supabase
+      .from('transactions')
+      .select('id, amount, currency')
+      .eq('credit_card_id', card.id)
+      .is('deleted_at', null)
+      .gte('transaction_date', period.start_date)
+      .lte('transaction_date', period.end_date)
+      .order('id', { ascending: true })
+      .limit(ACTIVE_CYCLE_PAGE_SIZE);
+    if (lastId !== undefined) query = query.gt('id', lastId);
+
+    const { data: movements, error } = await query;
+    if (error) {
+      throw new Error(`[sql-queries] active cycle movements lookup failed: ${error.message}`);
+    }
+    // PostgREST can cap a page below the requested limit; only an empty page ends the scan.
+    if (!movements?.length) break;
+
+    for (const { amount, currency } of movements) {
+      const minorUnits = Math.round(Number(amount) * 100);
+      if (currency === 'CLP') clpMinorUnits += minorUnits;
+      if (currency === 'USD' || currency === 'Dolar') usdMinorUnits += minorUnits;
+    }
+    lastId = movements[movements.length - 1].id;
+  }
+
+  return { period, spentCLP: clpMinorUnits / 100, spentUSD: usdMinorUnits / 100 };
+}
+
 // ---------------------------------------------------------------------------
 // executeMonthlyStatsQuery
 // Replaces _computeMonthlyStats L3: single JOIN aggregates by billing period + category.
